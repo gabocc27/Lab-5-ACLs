@@ -6,6 +6,8 @@
 Usar ACL estándar y extendidas en un router Cisco para controlar qué tráfico llega a un servidor web, y comprobar el resultado con `show access-lists` y el modo Simulation de Packet Tracer.
 
 ## Topología
+<img src="topology.png" alt="Topología del Lab 5" width="800">
+
 | Dispositivo | Interfaz | Dirección IP |
 |---|---|---|
 | R1 (2911) | Gi0/0 (LAN 10) | 192.168.10.1/24 |
@@ -13,7 +15,8 @@ Usar ACL estándar y extendidas en un router Cisco para controlar qué tráfico 
 | PC1 | NIC | 192.168.10.10 (gw 192.168.10.1) |
 | PC2 | NIC | 192.168.10.11 (gw 192.168.10.1) |
 | PC3 | NIC | 192.168.20.10 (gw 192.168.20.1) |
-| Servidor web | NIC (HTTP activo) | 192.168.20.100 (gw 192.168.20.1) |
+| PC4 | NIC | 192.168.20.11 (gw 192.168.20.1) |
+| Servidor web (HTTP activo) | NIC | 192.168.20.100 (gw 192.168.20.1) |
 
 La LAN 10 se conecta por SW1 y la LAN 20 por SW2.
 
@@ -41,30 +44,50 @@ interface gigabitEthernet0/0
 ```
 
 ## Resultados
-| Prueba | Antes de las ACL | Después de las ACL |
-|---|---|---|
-| PC2 → servidor (ping y web) | Funciona | Bloqueado por ACL 10 |
-| PC1 → servidor (página web) | Funciona | Funciona (permit tcp eq 80) |
-| PC1 → servidor (ping) | Funciona | Bloqueado por ACL 100 (ICMP) |
-| PC1 → router (ping) | Funciona | Funciona (permit ip any any) |
 
-### Evidencia
-| Captura | Qué muestra |
-|---|---|
-| `screenshots/show-access-lists.png` | Contadores de coincidencias de ambas ACL |
-| `screenshots/pc2-blocked-standard.png` | PC2 bloqueado por la ACL estándar |
-| `screenshots/pc1-ping-ok.png` | PC1 mantiene el acceso |
-| `screenshots/web-page-open.png` | La página web abre desde PC1 |
-| `screenshots/acl-layer3-denied.png` | Simulación: ping denegado por `deny icmp` en Gi0/0 |
-| `screenshots/acl-http-permitted.png` | Simulación: HTTP permitido por `permit tcp ... eq www` |
+### 1. Antes de cualquier ACL: el tráfico llega al servidor
+<img src="ping-before-acl.png" alt="Ping al servidor antes de las ACL" width="600">
+
+### 2. ACL estándar: PC2 queda bloqueado y PC1 sigue funcionando
+PC2 recibe `Destination host unreachable` desde R1 (192.168.10.1), no desde el servidor:
+
+<img src="pc2-blocked-standard.png" alt="PC2 bloqueado por la ACL estándar" width="600">
+
+PC1 sigue llegando al servidor:
+
+<img src="pc1-ping-ok.png" alt="El ping de PC1 funciona" width="600">
+
+### 3. ACL extendida: la web funciona y el ping se bloquea
+La página web abre desde PC1:
+
+<img src="web-page-open.png" alt="La página web abre desde PC1" width="700">
+
+El ping al servidor falla:
+
+<img src="pc1-ping-blocked-extended.png" alt="El ping de PC1 al servidor está bloqueado" width="600">
+
+### 4. Verificación con `show access-lists`
+Los contadores de coincidencias muestran qué reglas se aplicaron:
+
+<img src="show-access-lists.png" alt="Salida de show access-lists" width="600">
+
+### 5. Simulación en Packet Tracer: qué hace R1 con cada paquete
+El ping coincide con `deny icmp` y se descarta:
+
+<img src="acl-layer3-denied.png" alt="Ping denegado por la ACL 100 en Simulation" width="600">
+
+La petición web coincide con `permit tcp ... eq www` y se reenvía:
+
+<img src="acl-http-permitted.png" alt="HTTP permitido por la ACL 100 en Simulation" width="600">
 
 ## Qué aprendí
 - Las ACL se evalúan **de arriba hacia abajo**; manda la primera coincidencia y al final hay un **deny implícito**. Por eso `permit ip any any` va al final.
 - Las ACL **estándar** filtran solo por IP de origen, así que van cerca del destino. Las **extendidas** filtran por protocolo, direcciones y puerto, así que van cerca del origen.
 - La máscara wildcard es la inversa de la máscara de subred (`0.0.0.255` equivale a un /24).
 - Los contadores de `show access-lists` demuestran qué regla coincidió.
-- En modo Simulation, el router genera un mensaje ICMP "Administratively Prohibited" cuando deniega un ping, y el paquete descartado muestra *Out Layers* vacío.
+- Un ping bloqueado devuelve `Destination host unreachable` desde el router, no desde el servidor. Mirar quién manda la respuesta ayuda a ubicar el equipo que frena el tráfico.
+- En modo Simulation, un paquete descartado muestra *Out Layers* vacío, y el router genera un mensaje ICMP "Administratively Prohibited".
 - Las direcciones IP se mantienen de extremo a extremo, mientras que las MAC se reescriben en cada salto.
 
 ## Archivos
-- `lab5-acls.pkt`: archivo de Packet Tracer con ambas ACL aplicadas.
+- [`Lab 5.pkt`](Lab%205.pkt): archivo de Packet Tracer de este laboratorio.
